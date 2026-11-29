@@ -778,7 +778,7 @@ requires-dist = [
     { name = "sphinx-autodoc2", specifier = ">=0.5" },
     { name = "sphinx-comments", specifier = ">=0.0.3" },
     { name = "sphinx-copybutton", specifier = ">=0.5" },
-    { name = "sphinx-daisyui", specifier = ">=0.2.0" },
+    { name = "sphinx-daisyui", specifier = ">=0.2.0,<0.3" },
     { name = "sphinx-design", specifier = ">=0.7.0" },
     { name = "sphinx-exec-code", specifier = ">=0.16,<0.19" },
     { name = "sphinxcontrib-bibtex", specifier = ">=2.7.0,<3.0.0" },
