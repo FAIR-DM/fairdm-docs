@@ -23,6 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Requires sphinx-daisyui 0.3.0 or later** (`>=0.3.0,<0.4`), so the default theme can be
+  updated to its latest release.
 - **The [sphinx-daisyui](https://github.com/SamuelJennings/sphinx-daisyui) theme (`daisyui`) is
   the default theme** and a direct dependency. The `sphinx-book-theme` and `pydata-sphinx-theme`
   extras are removed, and the PyData Sphinx Theme is no longer installed with this package. A
