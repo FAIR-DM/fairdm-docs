@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.0.2] - 2026-12-04
+
 ### Added
 
 - **`title` under `[tool.fairdm.docs]`** sets the name the site shows, such as

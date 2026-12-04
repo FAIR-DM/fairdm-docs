@@ -2,7 +2,7 @@
 name = "fairdm-docs"
 description = "Sphinx configuration and build tooling for FairDM research data portals"
 license = "MIT"
-version = "0.0.1"
+version = "0.0.2"
 readme = "README.md"
 authors = [{ name = "Sam", email = "samuel.scott.jennings@gmail.com" }]
 requires-python = '>=3.12'
