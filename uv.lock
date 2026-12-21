@@ -737,7 +737,7 @@ wheels = [
 
 [[package]]
 name = "fairdm-docs"
-version = "0.0.3"
+version = "0.0.4"
 source = { editable = "." }
 dependencies = [
     { name = "docutils" },
