@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Requires sphinx-daisyui 0.6.0**, up from 0.4.x. The requirement is now `>=0.6.0,<0.7`.
+
 ## [v0.0.3] - 2026-12-14
 
 ### Changed
