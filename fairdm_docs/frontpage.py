@@ -17,10 +17,9 @@ EXCLUDED_DIR_PREFIXES = ("_", ".")
 
 
 class GeneratedFrontPage:
-    """A front page for `source_dir`, generated only when it has no root
-    document of its own, and only for the lifetime of a `with` block.
+    """Generate a front page for a source that has no root document of its own.
 
-    Use as a context manager around a build or check:
+    The page exists for `source_dir` only for the lifetime of a `with` block. Use as a context manager around a build or check:
 
         with GeneratedFrontPage(source_dir, metadata):
             run_the_build()
@@ -28,27 +27,39 @@ class GeneratedFrontPage:
     A developer's own `index.rst` or `index.md` is never written to or
     removed. The generated file, when one was written, is removed again on
     exit, so a developer's checkout never carries it between builds.
+
+    Args:
+        source_dir: The documentation source directory.
+        metadata: The portal's declared identity, whose name and description
+            head the page.
     """
 
     def __init__(self, source_dir: Path, metadata: ProjectMetadata) -> None:
         self.source_dir = source_dir
         self.metadata = metadata
-        self._path = source_dir / "index.md"
-        self._generated = False
+        self.path = source_dir / "index.md"
+        self.generated = False
 
     def has_root_document(self) -> bool:
-        """Whether the source directory already declares its own root document."""
+        """Report whether the source directory already has its own root document.
+
+        Returns:
+            True when `index.rst` or `index.md` exists in the source directory.
+        """
         return any(
             (self.source_dir / f"index{suffix}").exists() for suffix in DOC_SUFFIXES
         )
 
     def discover_docnames(self) -> list[str]:
-        """Every documentation page already in the source, as Sphinx docnames.
+        """List every documentation page already in the source, as Sphinx docnames.
 
         A docname is the page's path relative to the source directory,
         without its extension, using forward slashes. Pages under a
         directory whose name starts with `_` (`_static`, `_templates`,
         `_build`) or `.` are excluded, and so is a root document itself.
+
+        Returns:
+            The docnames, sorted.
         """
         docnames = []
         for path in self.source_dir.rglob("*"):
@@ -66,8 +77,12 @@ class GeneratedFrontPage:
         return sorted(docnames)
 
     def render(self) -> str:
-        """The generated front page's Markdown: the portal's name and
-        description, and a contents listing of every other page found."""
+        """Render the generated front page as Markdown.
+
+        Returns:
+            The portal's name and description, and a contents listing of every
+            other page found.
+        """
         lines = [f"# {self.metadata.name}", ""]
         if self.metadata.description:
             lines += [self.metadata.description, ""]
@@ -79,9 +94,14 @@ class GeneratedFrontPage:
         return "\n".join(lines)
 
     def __enter__(self) -> "GeneratedFrontPage":
+        """Write the front page when the source has no root document of its own.
+
+        Returns:
+            This front page.
+        """
         if not self.has_root_document():
-            self._path.write_text(self.render())
-            self._generated = True
+            self.path.write_text(self.render())
+            self.generated = True
         return self
 
     def __exit__(
@@ -90,5 +110,12 @@ class GeneratedFrontPage:
         exc_value: BaseException | None,
         traceback: TracebackType | None,
     ) -> None:
-        if self._generated:
-            self._path.unlink(missing_ok=True)
+        """Remove the front page again, if one was written.
+
+        Args:
+            exc_type: The type of the exception raised in the block, if any.
+            exc_value: The exception raised in the block, if any.
+            traceback: The traceback of the exception raised in the block, if any.
+        """
+        if self.generated:
+            self.path.unlink(missing_ok=True)
