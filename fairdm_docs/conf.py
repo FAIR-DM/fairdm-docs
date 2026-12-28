@@ -1,23 +1,23 @@
+"""The Sphinx configuration a portal's documentation is built with."""
+
 import os
 import sys
 import warnings
+from dataclasses import fields
 from pathlib import Path
 from typing import Any
 
 from sphinx.errors import ConfigError as SphinxConfigError
+from sphinx.util.logging import getLogger
 
-from fairdm_docs.config import ConfigError
+from fairdm_docs.config import BuildConfiguration, ConfigError
 from fairdm_docs.metadata import ProjectMetadata
 from fairdm_docs.utils import find_pyproject_toml, load_pyproject_toml
 
-# If extensions (or modules to document with autodoc) are in another directory,
-# add these directories to sys.path here. If the directory is relative to the
-# documentation root, use os.path.abspath to make it absolute, like shown here.
 sys.path.insert(0, os.path.abspath("../"))
 parent = os.path.dirname(os.getcwd())
 sys.path.append(parent)
 
-# Conditionally setup Django if enabled in configuration
 if os.environ.get("FAIRDM_DOCS_DJANGO", "false").lower() == "true":
     try:
         import django
@@ -32,24 +32,25 @@ if os.environ.get("FAIRDM_DOCS_DJANGO", "false").lower() == "true":
         )
 
 
-def _resolve_docs_source_dir() -> Path:
-    """
-    The documentation source directory, correct even when Sphinx has changed
-    the working directory to the package's own location to evaluate this
-    file as the project's fallback conf.py.
+def resolve_docs_source_dir() -> Path:
+    """Return the documentation source directory.
 
-    The CLI sets FAIRDM_DOCS_SOURCE_DIR before invoking Sphinx, the same way
-    it sets FAIRDM_DOCS_PROJECT_DIR (D21). When it is absent — a test or a
-    Sphinx build driven directly rather than through the CLI — the working
-    directory is already the source directory, since nothing has moved it.
+    Correct even when Sphinx has changed the working directory to the package's
+    own location to evaluate this file as the project's fallback conf.py. The
+    command sets FAIRDM_DOCS_SOURCE_DIR before invoking Sphinx, the same way it
+    sets FAIRDM_DOCS_PROJECT_DIR (#12). When it is absent, as in a test or a
+    Sphinx build driven directly, nothing has moved the working directory, so it
+    is already the source directory.
+
+    Returns:
+        The directory holding the project's documentation source.
     """
     source_dir = os.environ.get("FAIRDM_DOCS_SOURCE_DIR")
     return Path(source_dir) if source_dir else Path.cwd()
 
 
 def _resolve_branding_assets(docs_source_dir: Path) -> dict[str, str]:
-    """
-    Resolve branding asset paths with fallback chain.
+    """Resolve branding asset paths with fallback chain.
 
     Checks for project-specific branding in docs/_static/brand/,
     falls back to package defaults in fairdm_docs/_static/.
@@ -63,7 +64,6 @@ def _resolve_branding_assets(docs_source_dir: Path) -> dict[str, str]:
     # Project branding location (within the docs source directory)
     project_brand = docs_source_dir / "_static" / "brand"
 
-    # Check for project logo
     project_logo = project_brand / "logo.svg"
     logo_path = (
         str(project_logo)
@@ -71,7 +71,6 @@ def _resolve_branding_assets(docs_source_dir: Path) -> dict[str, str]:
         else str(fairdm_docs_static / "logo.svg")
     )
 
-    # Check for project icon/favicon
     project_icon = project_brand / "icon.svg"
     favicon_path = (
         str(project_icon)
@@ -85,169 +84,155 @@ def _resolve_branding_assets(docs_source_dir: Path) -> dict[str, str]:
     }
 
 
-def _apply_theme_config(theme: str, metadata: ProjectMetadata) -> dict[str, Any]:
-    """
-    Generate theme-specific options based on selected theme.
+DAISYUI_THEME = "daisyui"
+
+# The keys [tool.fairdm.docs] accepts: the command's build settings, and the ones
+# this module reads.
+DECLARATIVE_KEYS = {setting.name for setting in fields(BuildConfiguration)} | {
+    "theme",
+    "title",
+    "theme_options",
+}
+
+
+def daisyui_theme_options(
+    metadata: ProjectMetadata, project_root: Path
+) -> dict[str, Any]:
+    """Return this package's own sphinx-daisyui theme options for a portal.
 
     Args:
-        theme: Theme name (sphinx_book_theme or pydata_sphinx_theme)
-        metadata: The portal's declared identity, whose address the theme links to
+        metadata: The portal's declared identity, whose address the navbar links to
+        project_root: The directory holding the portal's pyproject.toml
 
     Returns:
-        Dictionary of theme-specific options
+        Dictionary of sphinx-daisyui theme options
     """
-    repository_url = metadata.address
-
-    if theme == "pydata_sphinx_theme":
-        # PyData theme options
-        return {
-            "github_url": repository_url,
-            "navbar_end": ["theme-switcher", "navbar-icon-links"],
-            "icon_links": [
-                {
-                    "name": "GitHub",
-                    "url": repository_url,
-                    "icon": "fa-brands fa-github",
-                }
-            ]
-            if repository_url
-            else [],
-        }
-    else:
-        # sphinx_book_theme options (default). The repository, issue and edit
-        # buttons all read the same address; a portal that has declared none
-        # gets none of them, rather than buttons the theme cannot resolve.
-        has_repository = bool(repository_url)
-        return {
-            "repository_url": repository_url,
-            "use_repository_button": has_repository,
-            "use_issues_button": has_repository,
-            "use_edit_page_button": has_repository,
-            "home_page_in_toc": True,
-            "collapse_navbar": True,
-            "extra_footer": (
-                '<a rel="license" href="http://creativecommons.org/licenses/by/4.0/">'
-                '<img alt="Creative Commons License" style="border-width:0" '
-                'src="https://i.creativecommons.org/l/by/4.0/88x31.png" /></a><br />'
-                "This documentation is licensed under a "
-                '<a rel="license" href="http://creativecommons.org/licenses/by/4.0/">'
-                "Creative Commons Attribution 4.0 International License</a>."
-            ),
-        }
+    address = metadata.address
+    options: dict[str, Any] = {
+        "navbar_align": "left",
+        "navbar_center": ["navbar-nav"],
+        "header_links_before_dropdown": 6,
+        "navbar_end": ["theme-switcher", "navbar-icon-links"],
+        "icon_links": [
+            {
+                "name": "GitHub",
+                "url": address,
+                "icon": "github",
+            }
+        ]
+        if address
+        else [],
+    }
+    # The changelog is linked where it lives, never copied into the site.
+    if address and (project_root / "CHANGELOG.md").exists():
+        options["external_links"] = [
+            {
+                "name": "Changelog",
+                "url": f"{address.rstrip('/')}/blob/main/CHANGELOG.md",
+            }
+        ]
+    return options
 
 
-def _extract_fairdm_config(data: dict[str, Any]) -> dict[str, Any]:
-    """
-    Extract optional configuration from [tool.fairdm.docs] section.
+def extract_fairdm_config(data: dict[str, Any]) -> dict[str, Any]:
+    """Return the [tool.fairdm.docs] table, warning about any key it does not accept.
 
     Args:
         data: Parsed pyproject.toml data
 
     Returns:
-        Dictionary with optional configuration (theme, etc.)
+        The table, or an empty one when the portal declares none
+
+    Raises:
+        SphinxConfigError: theme_options is not a table.
     """
-    if (
-        "tool" not in data
-        or "fairdm" not in data["tool"]
-        or "docs" not in data["tool"]["fairdm"]
-    ):
-        return {}
+    config: dict[str, Any] = data.get("tool", {}).get("fairdm", {}).get("docs", {})
 
-    config = data["tool"]["fairdm"]["docs"]
+    logger = getLogger(__name__)
+    for key in sorted(config.keys() - DECLARATIVE_KEYS):
+        logger.warning(
+            f"Unknown key {key!r} in [tool.fairdm.docs] is ignored. "
+            f"Known keys: {', '.join(sorted(DECLARATIVE_KEYS))}."
+        )
 
-    # Extract and validate theme setting
-    theme = config.get("theme")
-    if theme:
-        # Normalize theme name (allow both dashes and underscores)
-        theme = theme.replace("-", "_")
-        known_themes = ["sphinx_book_theme", "pydata_sphinx_theme"]
-        if theme not in known_themes:
-            warnings.warn(
-                f"Unknown theme '{theme}' in [tool.fairdm.docs], using default sphinx_book_theme. "
-                f"Known themes: {', '.join(known_themes)}",
-                UserWarning,
-                stacklevel=2,
-            )
-            theme = None
+    if not isinstance(config.get("theme_options", {}), dict):
+        raise SphinxConfigError(
+            "theme_options in [tool.fairdm.docs] must be a table, such as "
+            "[tool.fairdm.docs.theme_options]."
+        )
 
-    # Log unknown keys at debug level (informational only)
-    known_keys = {"theme"}
-    unknown_keys = set(config.keys()) - known_keys
-    if unknown_keys:
-        # Would use logging.debug in production, but warnings.warn for visibility in tests
-        pass  # Debug-level logging would go here
-
-    return {
-        "theme": theme,
-    }
+    return config
 
 
-def _read_declaration() -> tuple[ProjectMetadata, dict[str, Any]]:
-    """
-    Read the portal's declaration once, for both the identity and the options.
+def read_declaration() -> tuple[ProjectMetadata, dict[str, Any], Path]:
+    """Read the portal's declaration once, for the identity and the options.
 
-    Prefer FAIRDM_DOCS_PROJECT_DIR (set by the CLI) when it is present: it names
-    the project directory exactly, whereas a plain upward search from cwd can
-    silently find the wrong pyproject.toml once Sphinx has changed cwd to the
-    conf.py location (D21) — e.g. the installed package's own, in an editable
-    install. Fall back to searching from cwd only when the CLI did not set it,
-    e.g. a Sphinx build driven directly rather than through the CLI.
-    Both return values come from the same file, so the optional configuration
-    cannot be read from one pyproject.toml while the identity comes from another.
+    Prefer FAIRDM_DOCS_PROJECT_DIR, set by the command, when it is present: it
+    names the project directory exactly, whereas a plain upward search from cwd
+    can silently find the wrong pyproject.toml once Sphinx has changed cwd to the
+    conf.py location (#12), for example the installed package's own in an
+    editable install. Search from cwd only when the command did not set it, as
+    in a Sphinx build driven directly. Every return value comes from the same
+    file, so the optional configuration cannot be read from one pyproject.toml
+    while the identity comes from another.
 
     Returns:
-        The portal's declared identity, and its [tool.fairdm.docs] configuration
+        The portal's declared identity, its [tool.fairdm.docs] configuration, and
+        the directory holding its pyproject.toml
+
+    Raises:
+        SphinxConfigError: The declaration is missing, unreadable or incomplete.
     """
     path = find_pyproject_toml(use_env_var=True)
     if path is None:
         path = find_pyproject_toml(start_dir=None)
 
+    # Sphinx prints its own ConfigError as a message. Anything else it re-wraps
+    # with a traceback embedded (#12).
+    if path is None:
+        raise SphinxConfigError(f"No pyproject.toml found. Searched from: {Path.cwd()}")
     try:
-        metadata = ProjectMetadata.from_file(path.parent if path is not None else None)
+        metadata = ProjectMetadata.from_file(path.parent)
     except ConfigError as exc:
-        # Sphinx's own eval_config_file passes its ConfigError straight through to
-        # the console; anything else it re-wraps with a traceback embedded (D19).
         raise SphinxConfigError(str(exc)) from exc
 
-    return metadata, _extract_fairdm_config(load_pyproject_toml(path))
+    return metadata, extract_fairdm_config(load_pyproject_toml(path)), path.parent
 
 
-# Project information --------------------------------------
-# Load and extract metadata from pyproject.toml (PEP 621)
-metadata, fairdm_config = _read_declaration()
+metadata, fairdm_config, project_root = read_declaration()
 
-project = metadata.name  # verbatim — FR-007
-version = metadata.version  # FR-008
+# Used exactly as declared (docs/adr/0007-a-declaration-is-used-exactly-as-written.md).
+project = fairdm_config.get("title") or metadata.name
+if "title" in fairdm_config:
+    html_title = project
+version = metadata.version
 release = version
-author = ", ".join(metadata.authors)  # FR-010
-copyright = metadata.copyright  # FR-009
+author = ", ".join(metadata.authors)
+copyright = metadata.copyright
 language = "en"
-
-# General configuration -------------------------------------
 
 # The documentation source directory, correct even when Sphinx has changed
 # cwd to evaluate this file as the project's fallback conf.py.
-_docs_source_dir = _resolve_docs_source_dir()
+docs_source_dir = resolve_docs_source_dir()
 
-# Resolve branding assets
-branding = _resolve_branding_assets(_docs_source_dir)
+branding = _resolve_branding_assets(docs_source_dir)
 
-# Apply theme from [tool.fairdm.docs] if specified, otherwise use default
-# Note: User can still override html_theme after importing this conf.py
-html_theme = fairdm_config.get("theme") or "sphinx_book_theme"
+# Any installed theme, named as Sphinx names it. A project's own conf.py can still
+# override html_theme after importing this one.
+html_theme = fairdm_config.get("theme") or DAISYUI_THEME
 
-# "_static" is this file's own directory's static files: the package's
-# defaults when this is the fallback conf.py, or the project's own when the
-# project owns conf.py, since cwd is then already the source directory.
-# When this is the fallback conf.py, the project's own docs/_static/ is a
-# different, real directory that must be added explicitly, or its
-# stylesheets and images never reach the build.
-html_static_path = ["_static"]
-if _docs_source_dir.resolve() != Path.cwd().resolve():
-    _project_static_dir = _docs_source_dir / "_static"
-    if _project_static_dir.exists():
-        html_static_path.append(str(_project_static_dir))
-
+# "_static" is relative to the directory of the conf.py Sphinx is reading: the
+# project's own when the project owns conf.py, this package's defaults when this
+# is the fallback conf.py. Listing one that does not exist is a build warning.
+html_static_path = ["_static"] if Path("_static").is_dir() else []
+# When this is the fallback conf.py, the project's docs/_static/ is a different
+# directory that must be added explicitly, or its stylesheets and images never
+# reach the build.
+if docs_source_dir.resolve() != Path.cwd().resolve():
+    project_static_dir = docs_source_dir / "_static"
+    if project_static_dir.is_dir():
+        html_static_path.append(str(project_static_dir))
+html_css_files: list[str] = []
 html_logo = branding["logo_path"]
 html_favicon = branding["favicon_path"]
 html_short_title = ""
@@ -255,12 +240,13 @@ html_short_title = ""
 html_show_copyright = True
 html_last_updated_fmt = "%b %d, %Y"
 
-# Apply theme-specific configuration
-# This respects the theme selected via [tool.fairdm.docs] or default
-html_theme_options = _apply_theme_config(html_theme, metadata)
+# This package's own theme options are written for sphinx-daisyui. Under any other
+# theme the portal's declared options are all there is.
+html_theme_options: dict[str, Any] = {}
+if html_theme == DAISYUI_THEME:
+    html_theme_options = daisyui_theme_options(metadata, project_root)
+html_theme_options.update(fairdm_config.get("theme_options", {}))
 
-# https://utteranc.es
-# https://sphinx-comments.readthedocs.io/en/latest/utterances.html
 comments_config = {}
 repository_url = metadata.address
 if repository_url:
@@ -277,27 +263,11 @@ if repository_url:
         }
 
 
-# API documentation from a portal's own source needs the portal's package
-# list, which the build does not yet read (docs/ROADMAP.md R4). Loading
-# autodoc2 with nothing to document produces a warning the developer has no
-# way to act on, so it stays out until R4 wires package discovery:
-# autodoc2_packages = [
-#     f"../{package['include']}" for package in package_meta.get("packages", [])
-# ]
-# autodoc2_render_plugin = "myst"
-# autodoc2_skip_module_regexes = [
-#     r"fairdm.conf",
-#     r".*migrations.*",
-#     r".*tests.*",
-# ]
-# autodoc2_parse_docstrings = True
-# autodoc2_docstring_parser_regexes = [("myst", r".*choices*")]
-
-# Any additional Sphinx extension modules go here
+# autodoc2 stays out until the build reads a portal's package list (docs/ROADMAP.md
+# R4). With nothing to document it warns in a way the developer cannot act on.
 extensions = [
     "sphinx.ext.viewcode",
     "sphinx.ext.duration",
-    # 'sphinx.ext.doctest',
     "sphinx.ext.todo",
     "sphinx.ext.githubpages",
     "sphinx.ext.intersphinx",
@@ -310,60 +280,24 @@ extensions = [
     "sphinx_design",
 ]
 
-# # Conditionally add Django-dependent extensions
-# if os.environ.get("FAIRDM_DOCS_DJANGO", "false").lower() == "true":
-#     extensions.append("fairdm_docs.extensions.autodoc_models")
+# The model-documentation extension is not registered yet (#31).
 
-
-# The master toctree document.
 master_doc = "index"
 
-# Path to additional templates relative to this directory
 templates_path = ["_templates"]
 
-# The suffix of source filenames.
 source_suffix = {
     ".rst": "restructuredtext",
     ".md": "markdown",
 }
 
-# The language for content autogenerated by Sphinx. Refer to documentation for a list of supported languages.
-
-# There are two options for replacing |today|: either, you set today to some
-# non-false value, then it is used:
-# today = ''
-# Else, today_fmt is used as the format for a strftime call.
-# today_fmt = '%B %d, %Y'
-
-# List of patterns, relative to source directory, that match files and
-# directories to ignore when looking for source files.
 exclude_patterns = [
     "_build",
 ]
 
-# The reST default role (used for this markup: `text`) to use for all documents.
-# default_role = None
-
-# If true, '()' will be appended to :func: etc. cross-reference text.
-# add_function_parentheses = True
-
-# If true, the current module name will be prepended to all description
-# unit titles (such as .. function::).
 add_module_names = False
 
-# If true, sectionauthor and moduleauthor directives will be shown in the
-# output. They are ignored by default.
-# show_authors = False
-
-# The name of the Pygments (syntax highlighting) style to use.
 pygments_style = "sphinx"
-
-# A list of ignored prefixes for module index sorting.
-# modindex_common_prefix = []
-
-# If true, keep warnings as "system message" paragraphs in the built documents.
-# keep_warnings = False
-
 
 autodoc_default_options = {
     "exclude-members": "__weakref__",
@@ -378,7 +312,6 @@ myst_enable_extensions = [
     "fieldlist",
     "html_admonition",
     "html_image",
-    # "linkify",
     "replacements",
     "smartquotes",
     "strikethrough",
@@ -388,69 +321,13 @@ myst_enable_extensions = [
 
 autosectionlabel_prefix_document = True
 
+# Section links such as installation.md#install-the-front-end resolve to headings.
+myst_heading_anchors = 3
 
-# -- Options for HTML output ---------------------------------------------------
-
-# Add any paths that contain custom themes here, relative to this directory.
-# html_theme_path = []
-
-
-# Add any paths that contain custom static files (such as style sheets) here,
-# relative to this directory. They are copied after the builtin static files,
-# so a file named "default.css" will overwrite the builtin "default.css".
-
-# If not '', a 'Last updated on:' timestamp is inserted at every page bottom,
-# using the given strftime format.
-
-# If true, SmartyPants will be used to convert quotes and dashes to
-# typographically correct entities.
-# html_use_smartypants = True
-
-# Custom sidebar templates, maps document names to template names.
-# html_sidebars = {}
-
-# Additional templates that should be rendered to pages, maps page names to
-# template names.
-# html_additional_pages = {}
-
-# If false, no module index is generated.
-# html_domain_indices = True
-
-# If false, no index is generated.
-# html_use_index = True
-
-# If true, the index is split into individual pages for each letter.
-# html_split_index = False
-
-# If true, links to the reST sources are added to the pages.
-# html_show_sourcelink = True
-
-# If true, "Created using Sphinx" is shown in the HTML footer. Default is True.
-# html_show_sphinx = False
-
-
-# If true, an OpenSearch description file will be output, and all pages will
-# contain a <link> tag referring to it.  The value of this option must be the
-# base URL from which the finished HTML is served.
-# html_use_opensearch = ''
-
-# Output file base name for HTML help builder.
 htmlhelp_basename = f"{metadata.name}_docs"
 
+latex_elements: dict[str, str] = {}
 
-# -- Options for LaTeX output --------------------------------------------------
-
-latex_elements: dict[str, str] = {
-    # The paper size ('letterpaper' or 'a4paper').
-    #'papersize': 'letterpaper',
-    # The font size ('10pt', '11pt' or '12pt').
-    #'pointsize': '10pt',
-    # Additional stuff for the LaTeX preamble.
-    #'preamble': '',
-}
-
-# Grouping the document tree into LaTeX files. List of tuples
-# (source start file, target name, title, author, documentclass [howto/manual]).
 latex_documents = [
     (
         "index",
@@ -461,31 +338,6 @@ latex_documents = [
     ),
 ]
 
-# The name of an image file (relative to this directory) to place at the top of
-# the title page.
-# latex_logo = None
-
-# For "manual" documents, if this is true, then toplevel headings are parts,
-# not chapters.
-# latex_use_parts = False
-
-# If true, show page references after internal links.
-# latex_show_pagerefs = False
-
-# If true, show URL addresses after external links.
-# latex_show_urls = False
-
-# Documents to append as an appendix to all manuals.
-# latex_appendices = []
-
-# If false, no module index is generated.
-# latex_domain_indices = True
-
-
-# -- Options for manual page output --------------------------------------------
-
-# One entry per manual page. List of tuples
-# (source start file, name, description, authors, manual section).
 man_pages = [
     (
         "index",
@@ -496,15 +348,6 @@ man_pages = [
     )
 ]
 
-# If true, show URL addresses after external links.
-# man_show_urls = False
-
-
-# -- Options for Texinfo output ------------------------------------------------
-
-# Grouping the document tree into Texinfo files. List of tuples
-# (source start file, target name, title, author,
-#  dir menu entry, description, category)
 texinfo_documents = [
     (
         "index",
@@ -517,21 +360,4 @@ texinfo_documents = [
     ),
 ]
 
-# Documents to append as an appendix to all manuals.
-# texinfo_appendices = []
-
-# If false, no module index is generated.
-# texinfo_domain_indices = True
-
-# How to display URL addresses: 'footnote', 'no', or 'inline'.
-# texinfo_show_urls = 'footnote'
-
-# If true, do not generate a @detailmenu in the "Top" node's menu.
-# texinfo_no_detailmenu = False
-
-
-# EPUB options
-# ------------
-# Bibliographic Dublin Core info.
 epub_title = project
-epub_theme = "sphinx_book_theme"

@@ -1,9 +1,17 @@
 # FairDM Documentation Tools
 
-Sphinx configuration and build tooling for FairDM research data portals.
+[![Tests](https://github.com/FAIR-DM/fairdm-docs/actions/workflows/tests.yml/badge.svg)](https://github.com/FAIR-DM/fairdm-docs/actions/workflows/tests.yml)
+[![Build](https://github.com/FAIR-DM/fairdm-docs/actions/workflows/build.yml/badge.svg)](https://github.com/FAIR-DM/fairdm-docs/actions/workflows/build.yml)
+[![Publish](https://github.com/FAIR-DM/fairdm-docs/actions/workflows/publish.yml/badge.svg)](https://github.com/FAIR-DM/fairdm-docs/actions/workflows/publish.yml)
+[![Coverage](https://codecov.io/gh/FAIR-DM/fairdm-docs/branch/main/graph/badge.svg)](https://codecov.io/gh/FAIR-DM/fairdm-docs)
+[![PyPI](https://img.shields.io/pypi/v/fairdm-docs)](https://pypi.org/project/fairdm-docs/)
+[![Development status](https://img.shields.io/pypi/status/fairdm-docs)](https://pypi.org/project/fairdm-docs/)
+[![Python](https://img.shields.io/pypi/pyversions/fairdm-docs)](https://pypi.org/project/fairdm-docs/)
+[![Django](https://img.shields.io/pypi/djversions/fairdm-docs)](https://pypi.org/project/fairdm-docs/)
+[![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
+[![Licence](https://img.shields.io/github/license/FAIR-DM/fairdm-docs)](https://github.com/FAIR-DM/fairdm-docs/blob/main/LICENSE)
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Python 3.12+](https://img.shields.io/badge/python-3.12+-blue.svg)](https://www.python.org/downloads/)
+Sphinx configuration and build tooling for FairDM research data portals.
 
 ## Overview
 
@@ -14,7 +22,7 @@ Sphinx configuration and build tooling for FairDM research data portals.
 - **Live preview server** - Real-time documentation updates with `fairdm-docs build --live`
 - **Link validation** - Check for broken links with `fairdm-docs check`
 - **Smart defaults** - Missing optional fields don't block builds, sensible defaults provided
-- **Flexible theming** - Pre-configured support for Sphinx Book Theme and PyData Sphinx Theme
+- **Flexible theming** - The [sphinx-daisyui](https://github.com/SamuelJennings/sphinx-daisyui) theme by default, or any other installed Sphinx theme
 - **Django model documentation** - Custom directives for auto-documenting Sample and Measurement models
 - **Modern features** - MyST Markdown, math support, code copy buttons, social sharing, and more
 - **Developer-friendly** - Works out of the box, easy to customize when needed
@@ -71,11 +79,8 @@ Add `fairdm-docs` to your development dependencies:
 uv add --dev git+https://github.com/FAIR-DM/fairdm-docs
 ```
 
-Or with a specific theme:
-
-```bash
-uv add --dev "fairdm-docs[pydata-sphinx-theme] @ git+https://github.com/FAIR-DM/fairdm-docs"
-```
+This installs the [sphinx-daisyui](https://github.com/SamuelJennings/sphinx-daisyui) theme, which
+the site uses by default.
 
 ## Quick Start
 
@@ -135,7 +140,14 @@ build_dir = "docs/_build/html"   # Output directory (default: "docs/_build/html"
 port = 5000                      # Live server port (default: 5000)
 verbosity = "full"               # Options: "full", "quiet", "errors-only"
 django = false                   # Enable Django integration (default: false)
+title = "My Research Portal"     # Name the site shows (default: the project name)
+theme = "daisyui"                # Any installed Sphinx theme (default: daisyui)
+
+[tool.fairdm.docs.theme_options]
+header_links_before_dropdown = 8 # Merged over the default theme options
 ```
+
+A key the table does not accept is reported as a warning when the site builds.
 
 Then build as before:
 
@@ -151,8 +163,7 @@ For advanced users who need to override Sphinx settings directly, create a `docs
 from fairdm_docs.conf import *
 
 # Override specific settings
-project = "My Custom Project Name"  # Override name from pyproject.toml
-html_theme = "pydata_sphinx_theme"  # Change theme
+html_theme = "furo"  # Change theme
 
 # Add custom extensions
 extensions.extend([
@@ -188,8 +199,8 @@ The package automatically extracts metadata from the PEP 621 standard `[project]
 
 - `name` - The declared project name, used verbatim as the documentation title with no
   reformatting. A portal named `fairdm-docs` gets the title `fairdm-docs`, not `Fairdm Docs`. A
-  different title is a `docs/conf.py` override — see [Option 3: Advanced
-  Customization](#option-3-advanced-customization).
+  different title is set with `title` under `[tool.fairdm.docs]`, as in
+  [Option 2: Add Configuration](#option-2-add-configuration).
 
 **Optional fields** (with sensible defaults if missing):
 
@@ -228,8 +239,19 @@ Configure documentation settings in your `pyproject.toml` without writing Python
 
 ```toml
 [tool.fairdm.docs]
-theme = "pydata_sphinx_theme"  # or "sphinx_book_theme"
+title = "My Research Portal"
+theme = "furo"
+
+[tool.fairdm.docs.theme_options]
+sidebar_hide_name = true
 ```
+
+- `title` sets the name the site shows. Without it the project name is used.
+- `theme` accepts the name of any installed Sphinx theme. The default is
+  `daisyui`. A theme that is not installed stops the build with Sphinx's own error.
+- `[tool.fairdm.docs.theme_options]` is merged into `html_theme_options`, key by key, over the
+  defaults described in [Theme Support](#theme-support). It applies under any theme.
+- Any other key is reported as a warning when the site builds.
 
 **Configuration precedence:**
 
@@ -337,9 +359,7 @@ extensions.extend([
 # docs/conf.py
 from fairdm_docs.conf import *
 
-html_css_files = [
-    "custom.css",
-]
+html_css_files.append("custom.css")
 ```
 
 ### Disable Comments
@@ -353,24 +373,30 @@ comments_config = {}  # Disable Utterances
 
 ## Theme Support
 
-The package supports multiple Sphinx themes via extras:
+The site uses the [sphinx-daisyui](https://github.com/SamuelJennings/sphinx-daisyui) theme
+(`html_theme = "daisyui"`), which is installed with this package. Under it, the navbar is set up
+as follows:
 
-```bash
-# Sphinx Book Theme (default, always installed)
-uv add --dev git+https://github.com/FAIR-DM/fairdm-docs
+- It is aligned left, against the logo, and shows six entries before the "More" dropdown.
+- The theme switcher and the icon links sit at the end.
+- The declared repository address gets one GitHub icon.
+- A "Changelog" entry links to `CHANGELOG.md` in the repository, when the file exists at the
+  project root and the project declares its repository address. The changelog is linked, never
+  copied into the site.
 
-# PyData Sphinx Theme
-uv add --dev "fairdm-docs[pydata-sphinx-theme] @ git+https://github.com/FAIR-DM/fairdm-docs"
+To use another theme, install it and name it in `pyproject.toml`:
+
+```toml
+[tool.fairdm.docs]
+theme = "furo"
 ```
 
-To change themes:
+Under any theme but sphinx-daisyui, this package sets no theme options of its own. Only the ones
+declared under `[tool.fairdm.docs.theme_options]` apply.
 
-```python
-# docs/conf.py
-from fairdm_docs.conf import *
-
-html_theme = "pydata_sphinx_theme"
-```
+A portal that names `pydata_sphinx_theme` keeps working only if it installs that theme itself,
+like any other theme. This package no longer installs it. Add `pydata-sphinx-theme` to the
+portal's own dependencies and set `theme = "pydata_sphinx_theme"`.
 
 ## Project Structure Requirements
 
@@ -478,7 +504,14 @@ build_dir = "docs/_build/html"   # Output directory (default: "docs/_build/html"
 port = 5000                      # Port for live server (default: 5000)
 verbosity = "full"               # Output verbosity: "full", "quiet", or "errors-only"
 django = false                   # Enable Django integration (default: false)
+title = "My Research Portal"     # Name the site shows (default: the project name)
+theme = "daisyui"                # Any installed Sphinx theme (default: daisyui)
+
+[tool.fairdm.docs.theme_options]
+header_links_before_dropdown = 8 # Merged over the default theme options
 ```
+
+A key the table does not accept is reported as a warning when the site builds.
 
 ### Django Integration
 
@@ -554,7 +587,7 @@ source_dir = "documentation"
 | `project`                               | `project.name`           | "fairdm"               |
 | `version`                               | `project.version`        | "0.1.0"                |
 | `copyright`                             | `project.authors`        | "2026, Sam"            |
-| `html_theme_options["repository_url"]`  | `project.urls.repository`| "github.com/org/repo"  |
+| `html_theme_options["icon_links"]`      | `project.urls.repository`| "github.com/org/repo"  |
 
 **Note:** URL keys are case-insensitive (e.g., `homepage`, `Homepage`, `HOMEPAGE` all work).
 
@@ -563,7 +596,8 @@ source_dir = "documentation"
 | Config | Default Value |
 |--------|---------------|
 | `language` | "en" |
-| `html_theme` | "sphinx_book_theme" |
+| `html_theme` | "daisyui" |
+| `myst_heading_anchors` | 3 |
 | `master_doc` | "index" |
 
 ## Migration from [tool.poetry]
@@ -710,16 +744,20 @@ fairdm-docs build
 If you encounter issues not covered here:
 
 1. Check the [GitHub Issues](https://github.com/FAIR-DM/fairdm-docs/issues)
-2. Review the [docs/examples/](docs/examples/) directory for working configurations
+2. Review the [docs/examples/](https://github.com/FAIR-DM/fairdm-docs/tree/main/docs/examples/) directory for working configurations
 3. Open a new issue with details about your setup and error message
 
 ## Contributing
 
-Issues and pull requests are welcome! Please see [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
+Issues and pull requests are welcome! Please see [CONTRIBUTING.md](https://github.com/FAIR-DM/fairdm-docs/blob/main/CONTRIBUTING.md) for guidelines.
+
+## Changelog
+
+See [CHANGELOG.md](https://github.com/FAIR-DM/fairdm-docs/blob/main/CHANGELOG.md).
 
 ## License
 
-This project is licensed under the MIT License - see [LICENSE](LICENSE) file for details.
+This project is licensed under the MIT License - see [LICENSE](https://github.com/FAIR-DM/fairdm-docs/blob/main/LICENSE) file for details.
 
 ## Credits
 

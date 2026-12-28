@@ -7,8 +7,58 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.0.4] - 2026-12-21
+
 ### Changed
 
+- **Requires sphinx-daisyui 0.6.0**, up from 0.4.x. The requirement is now `>=0.6.0,<0.7`.
+
+## [v0.0.3] - 2026-12-14
+
+### Changed
+
+- **Requires sphinx-daisyui 0.4.0**, up from 0.3.x. The requirement is now `>=0.4.0,<0.5`.
+
+## [v0.0.2] - 2026-12-04
+
+### Added
+
+- **`title` under `[tool.fairdm.docs]`** sets the name the site shows, such as
+  `title = "Django Literature"`. Without it the declared project name is used, as before.
+- **`[tool.fairdm.docs.theme_options]`** is merged into `html_theme_options`, key by key, over the
+  defaults, under any theme.
+- **An unknown key under `[tool.fairdm.docs]` is reported** as a warning when the site builds,
+  instead of being ignored.
+- **Under sphinx-daisyui, the navbar is aligned left and shows six entries before "More".** A
+  "Changelog" entry links to `CHANGELOG.md` in the repository when the file exists and a
+  repository address is declared.
+- **`myst_heading_anchors = 3`**, so a link such as `installation.md#install-the-front-end`
+  resolves.
+
+### Changed
+
+- **Requires sphinx-daisyui 0.3.0 or later** (`>=0.3.0,<0.4`), so the default theme can be
+  updated to its latest release.
+- **The [sphinx-daisyui](https://github.com/SamuelJennings/sphinx-daisyui) theme (`daisyui`) is
+  the default theme** and a direct dependency. The `sphinx-book-theme` and `pydata-sphinx-theme`
+  extras are removed, and the PyData Sphinx Theme is no longer installed with this package. A
+  portal that sets `theme = "pydata_sphinx_theme"` keeps working only if it installs that theme
+  itself, like any other theme. `theme` accepts the name of any
+  installed theme, used as written. It is no longer checked against a list with a silent fallback,
+  and a theme that is not installed stops the build with Sphinx's own error.
+- **Under any theme but sphinx-daisyui, no theme options are set** other than those declared in
+  `[tool.fairdm.docs.theme_options]`. This includes the repository buttons and licence footer
+  previously set for `sphinx-book-theme`.
+- **Under sphinx-daisyui the repository gets one GitHub icon**, set as the entry `github` in
+  `icon_links`.
+- **The sphinx-daisyui theme options are this package's own.** They keep the earlier navbar:
+  aligned left, six entries before "More", the theme switcher and the icon links at the end, and
+  one GitHub icon link. sphinx-daisyui draws no section links in the navbar unless asked, so
+  `navbar_center` lists `navbar-nav`. Nothing was dropped for want of an equivalent: every option
+  the PyData defaults set has one of the same name.
+- **The navbar stylesheet is removed.** `fairdm-docs-navbar.css` highlighted the homepage's own
+  navbar entry, which sphinx-daisyui already does. A portal that overrode that file in its own
+  `_static` can delete its copy.
 - The package is built with hatchling instead of poetry-core and developed with uv instead of
   Poetry. The wheel contains the same files as before. The source distribution does too, plus the
   repository's `.gitignore`, which hatchling includes so that a build from it leaves out the same
@@ -19,9 +69,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   reformatted for display — hyphens replaced with spaces and each word capitalized, so a project
   named `fairdm-docs` got the title `Fairdm Docs`. That reformatting guessed at a display form and
   got it wrong for any name with an acronym or deliberate casing of its own, so it is gone: the
-  title is now exactly what `pyproject.toml` declares. A portal that wants a different title can
-  still set `project` (or `html_title`) in its own `docs/conf.py`, after the
-  `from fairdm_docs.conf import *` line.
+  title is now exactly what `pyproject.toml` declares. A portal that wants a different title sets
+  `title` under `[tool.fairdm.docs]`.
 - **Version reset to `0.0.1`.** Nothing was ever tagged, released or published, so the earlier
   numbers described intent rather than a released artefact. The package now works towards `0.1.0`
   and `1.0.0` milestones from a clean base, and `pyproject.toml` is the single source of truth for
@@ -46,6 +95,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A project with no `docs/_static` directory no longer gets a build warning.** Its `_static` is
+  added to `html_static_path` only when the directory exists, so a build run with warnings as
+  errors no longer fails on `html_static_path entry '_static' does not exist`.
 - **A `build` or `check` command no longer changes the environment of whatever ran it.** Both
   commands pass two settings to `conf.py` as environment variables, and both used to leave them
   behind. In a process that runs more than one command — a test suite, or a tool that calls the
