@@ -170,6 +170,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - New modules: `fairdm_docs/cli.py`, `fairdm_docs/config.py`
 - Entry point: `fairdm-docs` command registered in `pyproject.toml`
 
+<!-- scriv-end-here -->
+
 ## [0.2.0] - 2026-01-XX
 
 ### Breaking Changes
