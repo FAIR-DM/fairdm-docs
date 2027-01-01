@@ -162,8 +162,11 @@ non-mirror-paths = ["tests/test_conftest.py"]
 [tool.forge.docs]
 # conf.py is a Sphinx configuration module. What it offers a portal is the
 # settings it assigns, which the README documents. Its functions only compute
-# those settings and are not called from outside it.
-exempt-paths = ["fairdm_docs/conf.py"]
+# those settings and are not called from outside it. fairdm_docs/frontpage.py is
+# internal plumbing that build() and check() call directly; no portal ever
+# imports it, so its own names are not part of the surface README.md and docs/
+# describe.
+exempt-paths = ["fairdm_docs/conf.py", "fairdm_docs/frontpage.py"]
 
 [tool.scriv]
 format = "md"
