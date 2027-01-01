@@ -32,7 +32,24 @@ if os.environ.get("FAIRDM_DOCS_DJANGO", "false").lower() == "true":
         )
 
 
-def _resolve_branding_assets() -> dict[str, str]:
+def resolve_docs_source_dir() -> Path:
+    """Return the documentation source directory.
+
+    Correct even when Sphinx has changed the working directory to the package's
+    own location to evaluate this file as the project's fallback conf.py. The
+    command sets FAIRDM_DOCS_SOURCE_DIR before invoking Sphinx, the same way it
+    sets FAIRDM_DOCS_PROJECT_DIR (#12). When it is absent, as in a test or a
+    Sphinx build driven directly, nothing has moved the working directory, so it
+    is already the source directory.
+
+    Returns:
+        The directory holding the project's documentation source.
+    """
+    source_dir = os.environ.get("FAIRDM_DOCS_SOURCE_DIR")
+    return Path(source_dir) if source_dir else Path.cwd()
+
+
+def _resolve_branding_assets(docs_source_dir: Path) -> dict[str, str]:
     """Resolve branding asset paths with fallback chain.
 
     Checks for project-specific branding in docs/_static/brand/,
@@ -44,7 +61,8 @@ def _resolve_branding_assets() -> dict[str, str]:
     current_file_path = Path(__file__).parent.absolute()
     fairdm_docs_static = current_file_path / "_static"
 
-    project_brand = Path("_static/brand/")
+    # Project branding location (within the docs source directory)
+    project_brand = docs_source_dir / "_static" / "brand"
 
     project_logo = project_brand / "logo.svg"
     logo_path = (
@@ -149,11 +167,14 @@ def extract_fairdm_config(data: dict[str, Any]) -> dict[str, Any]:
 def read_declaration() -> tuple[ProjectMetadata, dict[str, Any], Path]:
     """Read the portal's declaration once, for the identity and the options.
 
-    Search from cwd first. FAIRDM_DOCS_PROJECT_DIR, set by the command, is only
-    consulted when that fails, e.g. because Sphinx changed cwd to the conf.py
-    location (#12). Every return value comes from the same file, so the optional
-    configuration cannot be read from one pyproject.toml while the identity comes
-    from another.
+    Prefer FAIRDM_DOCS_PROJECT_DIR, set by the command, when it is present: it
+    names the project directory exactly, whereas a plain upward search from cwd
+    can silently find the wrong pyproject.toml once Sphinx has changed cwd to the
+    conf.py location (#12), for example the installed package's own in an
+    editable install. Search from cwd only when the command did not set it, as
+    in a Sphinx build driven directly. Every return value comes from the same
+    file, so the optional configuration cannot be read from one pyproject.toml
+    while the identity comes from another.
 
     Returns:
         The portal's declared identity, its [tool.fairdm.docs] configuration, and
@@ -162,9 +183,9 @@ def read_declaration() -> tuple[ProjectMetadata, dict[str, Any], Path]:
     Raises:
         SphinxConfigError: The declaration is missing, unreadable or incomplete.
     """
-    path = find_pyproject_toml(start_dir=None)
+    path = find_pyproject_toml(use_env_var=True)
     if path is None:
-        path = find_pyproject_toml(use_env_var=True)
+        path = find_pyproject_toml(start_dir=None)
 
     # Sphinx prints its own ConfigError as a message. Anything else it re-wraps
     # with a traceback embedded (#12).
@@ -190,15 +211,27 @@ author = ", ".join(metadata.authors)
 copyright = metadata.copyright
 language = "en"
 
-branding = _resolve_branding_assets()
+# The documentation source directory, correct even when Sphinx has changed
+# cwd to evaluate this file as the project's fallback conf.py.
+docs_source_dir = resolve_docs_source_dir()
+
+branding = _resolve_branding_assets(docs_source_dir)
 
 # Any installed theme, named as Sphinx names it. A project's own conf.py can still
 # override html_theme after importing this one.
 html_theme = fairdm_config.get("theme") or DAISYUI_THEME
 
-# Sphinx reads conf.py from its own directory, so this is the project's _static.
-# Listing one that does not exist is a build warning.
+# "_static" is relative to the directory of the conf.py Sphinx is reading: the
+# project's own when the project owns conf.py, this package's defaults when this
+# is the fallback conf.py. Listing one that does not exist is a build warning.
 html_static_path = ["_static"] if Path("_static").is_dir() else []
+# When this is the fallback conf.py, the project's docs/_static/ is a different
+# directory that must be added explicitly, or its stylesheets and images never
+# reach the build.
+if docs_source_dir.resolve() != Path.cwd().resolve():
+    project_static_dir = docs_source_dir / "_static"
+    if project_static_dir.is_dir():
+        html_static_path.append(str(project_static_dir))
 html_css_files: list[str] = []
 html_logo = branding["logo_path"]
 html_favicon = branding["favicon_path"]
