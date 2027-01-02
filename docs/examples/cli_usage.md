@@ -51,6 +51,17 @@ fairdm-docs check
 
 Use in CI/CD pipelines to catch broken links early.
 
+### Fail on Warnings
+
+Stop with a non-zero exit code when Sphinx reports any warning:
+
+```bash
+fairdm-docs build --fail-on-warning
+```
+
+Every warning is reported before the build fails. Without the flag, warnings are printed and the
+build succeeds. Use it in CI so a broken site is caught before it is published.
+
 ## Configuration Examples
 
 ### Custom Directories
@@ -170,39 +181,44 @@ fairdm-docs check || {
 
 #### GitHub Actions
 
+This package's own action builds the site, failing on warnings, and publishes it to GitHub
+Pages. Pull requests build without publishing. Set the repository's **Settings → Pages → Source**
+to **GitHub Actions** once first. The inputs are listed in the README's
+[Publishing to GitHub Pages](../../README.md#publishing-to-github-pages) section.
+
 ```yaml
 # .github/workflows/docs.yml
 name: Documentation
 
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
 
 jobs:
-  build:
+  docs:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.docs.outputs.page-url }}
+    concurrency:
+      group: pages
+      cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+      - run: uv sync
+      - id: docs
+        uses: FAIR-DM/fairdm-docs@main
         with:
-          python-version: '3.11'
-
-      - name: Install dependencies
-        run: |
-          pip install uv
-          uv sync
-
-      - name: Build documentation
-        run: uv run fairdm-docs build
-
-      - name: Validate links
-        run: uv run fairdm-docs check
-
-      - name: Upload documentation
-        uses: actions/upload-artifact@v4
-        with:
-          name: documentation
-          path: docs/_build/html
+          publish: ${{ github.event_name == 'push' }}
 ```
 
 #### GitLab CI
@@ -214,7 +230,7 @@ docs:
   script:
     - pip install uv
     - uv sync
-    - uv run fairdm-docs build
+    - uv run fairdm-docs build --fail-on-warning
     - uv run fairdm-docs check
   artifacts:
     paths:

@@ -46,9 +46,10 @@ my-docs/
 ## Build
 
 ```bash
-cd docs
-sphinx-build . _build
+fairdm-docs build
 ```
+
+The site is written to `docs/_build/html`.
 
 ## Adding More Metadata (Optional)
 

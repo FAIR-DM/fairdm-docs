@@ -210,19 +210,23 @@ aus-geoscience-portal/
 
 ```bash
 # Development with live reload
-cd docs
-sphinx-autobuild . _build --open-browser
+fairdm-docs build --live
 
-# Production build
-sphinx-build docs docs/_build -b html
+# Production build, failing on any warning
+fairdm-docs build --fail-on-warning
 
 # Check for broken links
-sphinx-build docs docs/_build -b linkcheck
+fairdm-docs check
 ```
 
 ## Continuous Integration (.github/workflows/docs.yml)
 
+The action this package ships builds the site and publishes it to GitHub Pages. Pull requests
+build without publishing. A portal that sets `django = true` also starts whatever its test job
+needs for `manage.py check`, such as its database, before the `docs` step.
+
 ```yaml
+# .github/workflows/docs.yml
 name: Documentation
 
 on:
@@ -230,46 +234,30 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@v10.2.0
-
-      - name: Install dependencies
-        run: uv sync
-
-      - name: Build docs
-        run: |
-          cd docs
-          uv run sphinx-build . _build -W --keep-going
-
-      - name: Upload artifact
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: docs/_build
-
-  deploy:
-    needs: build
-    if: github.ref == 'refs/heads/main'
+  docs:
     runs-on: ubuntu-latest
     permissions:
+      contents: read
       pages: write
       id-token: write
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.docs.outputs.page-url }}
+    concurrency:
+      group: pages
+      cancel-in-progress: false
     steps:
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+      - run: uv sync
+      - id: docs
+        uses: FAIR-DM/fairdm-docs@main
+        with:
+          publish: ${{ github.event_name == 'push' }}
 ```
 
 ## Result

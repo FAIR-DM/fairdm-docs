@@ -316,11 +316,12 @@ a traceback.
 ## Out of Scope
 
 - Output formats other than HTML. Sphinx builds them and a developer who needs one can call it.
-- Publishing anywhere, which is R7.
+- Publishing anywhere, which is R7 and [spec 003](../003-publish-to-github-pages/spec.md).
 - Making the zero-configuration Markdown path succeed, which is R3.
 - Where a portal's branding, static files and bibliography are found, which are R4 and R8.
 - Which Django settings module a build loads, which is R6.
 - A single definition of the settings table shared by everything that reads it, which is R10.
 - Validators beyond the resolution of external addresses.
-- Configuration through environment variables or command-line flags beyond `--live`.
+- Configuration through environment variables or command-line flags beyond `--live`, and
+  `--fail-on-warning`, which spec 003 adds.
 - More than one preview server at a time.

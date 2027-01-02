@@ -120,11 +120,21 @@ def build(
             help="Start live preview server with auto-reload",
         ),
     ] = False,
+    fail_on_warning: Annotated[
+        bool,
+        typer.Option(
+            "--fail-on-warning",
+            help="Exit non-zero when the build reports any warning",
+        ),
+    ] = False,
 ) -> None:
     """Build Sphinx documentation with sensible defaults.
 
     Reads configuration from [tool.fairdm.docs] in pyproject.toml.
     Falls back to convention-based defaults if not configured.
+
+    Run under GitHub Actions, a successful build names the directory it wrote the
+    site to as the step output `site-dir`, so a later step can publish it.
     """
     try:
         config = load_config()
@@ -204,12 +214,16 @@ def build(
             verbosity_flags = get_verbosity_flags(config.verbosity)
             config.build_dir.parent.mkdir(parents=True, exist_ok=True)
 
+            # --keep-going reports every warning before failing, not just the first.
+            strict_flags = ["-W", "--keep-going"] if fail_on_warning else []
+
             sphinx_args = [
                 "-b",
                 "html",
                 "-c",
                 str(conf_dir),
                 *verbosity_flags,
+                *strict_flags,
                 str(config.source_dir),
                 str(config.build_dir),
             ]
@@ -219,6 +233,12 @@ def build(
 
             if exit_code == 0:
                 typer.echo(f"✅ Build complete! Output: {config.build_dir}")
+                # GitHub Actions names, in GITHUB_OUTPUT, a file each step appends
+                # its `name=value` outputs to. Outside Actions it is unset.
+                outputs = os.environ.get("GITHUB_OUTPUT")
+                if outputs:
+                    with open(outputs, "a", encoding="utf-8") as f:
+                        f.write(f"site-dir={config.build_dir.resolve()}\n")
             else:
                 typer.echo("❌ Build failed. See errors above.", err=True)
 
