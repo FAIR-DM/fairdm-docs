@@ -137,11 +137,13 @@ Enable Django model documentation:
 # pyproject.toml
 [tool.fairdm.docs]
 django = true
+django_settings = "config.settings"
 ```
 
 **Requirements when `django = true`:**
-- Django must be installed: `uv add Django`
-- Django settings must be configured (via `DJANGO_SETTINGS_MODULE`)
+- Django must be installed, as it is in any portal
+- `django_settings` names the settings module the build loads, imported from the directory
+  holding `pyproject.toml`
 
 **Without Django:**
 ```toml
@@ -364,17 +366,12 @@ name = "my-portal"
 version = "0.1.0"
 
 [tool.fairdm.docs]
-django = true  # Enable Django model auto-documentation
+django = true                        # Enable Django model documentation
+django_settings = "config.settings"  # The settings module the build loads
 ```
 
 ```bash
-# Make sure Django is installed
-uv add Django
-
-# Set Django settings
-export DJANGO_SETTINGS_MODULE=myproject.settings
-
-# Build
+# Build: the data model pages are generated from the portal's registry
 fairdm-docs build
 ```
 

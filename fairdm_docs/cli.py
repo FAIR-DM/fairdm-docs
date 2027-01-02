@@ -60,10 +60,11 @@ def _build_settings(config: BuildConfiguration) -> Iterator[None]:
     process, from a directory those builds have nothing to do with.
 
     Args:
-        config: The build configuration whose Django setting conf.py needs.
+        config: The build configuration whose Django settings conf.py needs.
     """
     settings = {
         "FAIRDM_DOCS_DJANGO": "true" if config.django else "false",
+        "FAIRDM_DOCS_DJANGO_SETTINGS": config.django_settings or "",
         "FAIRDM_DOCS_PROJECT_DIR": str(Path.cwd().resolve()),
         "FAIRDM_DOCS_SOURCE_DIR": str((Path.cwd() / config.source_dir).resolve()),
     }

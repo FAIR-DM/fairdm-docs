@@ -1,0 +1,8 @@
+[project]
+name = "rock-portal"
+version = "0.1.0"
+description = "A portal that registers rock samples and their density measurements."
+
+[tool.fairdm.docs]
+django = true
+django_settings = "portal_settings"

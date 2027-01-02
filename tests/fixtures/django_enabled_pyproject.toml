@@ -8,6 +8,7 @@ requires-python = ">=3.11"
 
 [tool.fairdm.docs]
 django = true
+django_settings = "config.settings"
 
 [build-system]
 requires = ["setuptools"]

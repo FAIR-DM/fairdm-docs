@@ -56,8 +56,8 @@ other roadmap items, listed in [decisions.md](decisions.md).
 - Q: Does this feature prove the live server rebuilds and reloads? → A: No. Those are the
   upstream server's behaviours. What is proven is that the server is launched correctly and that a
   taken port stops the command first.
-- Q: Does this feature decide which Django settings module a build loads? → A: No. It records that
-  a setting switches Django on. Nominating the module is R6's, under ADR 0003.
+- Q: Which Django settings module does a build load? → A: The one the portal names in
+  `django_settings`, under ADR 0003. The command never assumes one.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -158,8 +158,9 @@ the way the setting describes.
    in place of the corresponding default.
 2. **Given** a project with no `[tool.fairdm.docs]` table at all, **When** the developer runs the
    command, **Then** every default applies and the build succeeds.
-3. **Given** a table setting `django` to true, **When** the developer runs the command, **Then**
-   Django is set up before the build runs.
+3. **Given** a table setting `django` to true and naming a module in `django_settings`, **When**
+   the developer runs the command, **Then** Django is set up with that module before the build
+   runs.
 4. **Given** a table setting only one key, **When** the developer runs the command, **Then** that
    key is used and every other setting keeps its default.
 
@@ -257,12 +258,15 @@ a traceback.
   | `port` | `5000` | The port the preview server listens on |
   | `verbosity` | `full` | How much of the builder's output reaches the developer |
   | `django` | `false` | Whether Django is set up before the build runs |
+  | `django_settings` | none | The Django settings module the build loads |
 
 - **FR-017**: `verbosity` MUST accept `full`, which passes the builder's output through; `quiet`,
   which suppresses informational output; and `errors-only`, which suppresses everything the
   builder does not report as an error.
 - **FR-018**: When `django` is true, the command MUST arrange for Django to be set up before the
-  build runs. Which settings module is loaded is not decided here.
+  build runs, with the settings module `django_settings` names. `django` set to true with no
+  `django_settings`, and `django_settings` set without `django` true, MUST each stop the command
+  with a message saying which setting to change.
 - **FR-019**: A value in the table MUST override the corresponding default.
 
 **Failing**
@@ -319,7 +323,6 @@ a traceback.
 - Publishing anywhere, which is R7 and [spec 003](../003-publish-to-github-pages/spec.md).
 - Making the zero-configuration Markdown path succeed, which is R3.
 - Where a portal's branding, static files and bibliography are found, which are R4 and R8.
-- Which Django settings module a build loads, which is R6.
 - A single definition of the settings table shared by everything that reads it, which is R10.
 - Validators beyond the resolution of external addresses.
 - Configuration through environment variables or command-line flags beyond `--live`, and

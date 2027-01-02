@@ -24,6 +24,8 @@ class BuildConfiguration:
         port: Port for live preview server
         verbosity: Sphinx output verbosity level
         django: Whether to import and setup Django (default: False)
+        django_settings: The dotted path of the Django settings module a build loads,
+            which the portal names whenever django is true
     """
 
     source_dir: Path = field(default_factory=lambda: Path("docs"))
@@ -31,6 +33,7 @@ class BuildConfiguration:
     port: int = 5000
     verbosity: str = "full"
     django: bool = False
+    django_settings: str | None = None
 
 
 # A mix of ready-made strings and templates that need a value interpolated,
@@ -114,6 +117,9 @@ def load_config() -> BuildConfiguration:
     if "django" in tool_config:
         config.django = bool(tool_config["django"])
 
+    if "django_settings" in tool_config:
+        config.django_settings = str(tool_config["django_settings"])
+
     validate_config(config)
 
     return config
@@ -138,4 +144,21 @@ def validate_config(config: BuildConfiguration) -> None:
     if config.verbosity not in valid_verbosity:
         raise ConfigError(
             f"❌ Error: Invalid verbosity: {config.verbosity}. Must be one of: {', '.join(valid_verbosity)}"
+        )
+
+    if config.django and not config.django_settings:
+        raise ConfigError(
+            "❌ Error: django is true but no Django settings module is named.\n"
+            "   Name the module the build loads in pyproject.toml:\n\n"
+            "   [tool.fairdm.docs]\n"
+            "   django = true\n"
+            '   django_settings = "config.settings"\n'
+        )
+
+    if config.django_settings and not config.django:
+        raise ConfigError(
+            f"❌ Error: django_settings names '{config.django_settings}', "
+            "but django is not true.\n"
+            "   Set django = true in [tool.fairdm.docs] to load it, "
+            "or remove django_settings."
         )
