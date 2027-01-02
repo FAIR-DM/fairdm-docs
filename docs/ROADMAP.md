@@ -89,7 +89,7 @@ Serves G2. Out of scope: changes to the framework's registry itself, which belon
 
 ### R7 — The site is published from the portal's own continuous integration
 
-*feature · advances G3*
+*delivered in [#32](https://github.com/FAIR-DM/fairdm-docs/issues/32) · advances G3*
 
 Building a site locally is where the work happens, but a portal's documentation is only useful once it is on the web, and nothing in this package puts it there. Portals attempting it today share a workflow that publishes the documentation source rather than the rendered site, so the deployment either fails or serves raw Markdown. Two consumers' documentation jobs have failed on every recent run. This is the last Essential goal because the thing being published has to be correct first.
 
