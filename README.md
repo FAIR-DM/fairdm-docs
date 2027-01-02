@@ -491,6 +491,79 @@ This command:
   run: uv run fairdm-docs check
 ```
 
+### Failing on Warnings
+
+```bash
+fairdm-docs build --fail-on-warning
+```
+
+Exits non-zero when Sphinx reports any warning, such as a reference to a page that does not
+exist, after reporting every warning rather than only the first. Without the flag a warning is
+printed and the build still succeeds. The flag applies to a plain build, not to `--live`.
+
+### Publishing to GitHub Pages
+
+This package ships a GitHub Action that builds the documentation with `fairdm-docs build` and
+publishes the rendered site to GitHub Pages. It publishes whatever directory `build_dir` names,
+so a project that builds somewhere other than `docs/_build/html` needs no extra setting, and its
+documentation source stays as it is.
+
+Once, in the repository's **Settings → Pages**, set **Source** to **GitHub Actions**. Then add a
+workflow such as `.github/workflows/docs.yml`:
+
+```yaml
+name: Documentation
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  docs:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write      # to publish the site
+      id-token: write   # to prove the deployment comes from this workflow
+    environment:
+      name: github-pages
+      url: ${{ steps.docs.outputs.page-url }}
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+      - run: uv sync
+      - id: docs
+        uses: FAIR-DM/fairdm-docs@main
+        with:
+          # Build pull requests to catch a broken site, publish only from main.
+          publish: ${{ github.event_name == 'push' }}
+```
+
+The job checks the project out and installs its environment, with fairdm-docs in it, before the
+action runs. Pin the action to a release tag rather than `main` once one exists. A portal that
+sets `django = true` also needs its database and whatever else `manage.py check` needs, exactly as
+its test job does.
+
+| Input | Default | What it does |
+|-------|---------|--------------|
+| `working-directory` | `.` | Directory holding the project's `pyproject.toml` |
+| `command-prefix` | `uv run` | What runs a command in the project's environment, such as `poetry run`; empty when `fairdm-docs` is on the `PATH` |
+| `fail-on-warning` | `true` | Passes `--fail-on-warning`, so a site with warnings fails and is never published |
+| `publish` | `true` | `false` builds the site and publishes nothing |
+
+The action's outputs are `site-dir`, the absolute path of the rendered site, and `page-url`, the
+address it was published at.
+
+Run outside the action, `fairdm-docs build` in a GitHub Actions step also names the directory it
+wrote the site to as the step output `site-dir`, for a workflow that publishes it another way.
+
 ### Exit Codes
 
 Both `build` and `check` exit `0` on success and non-zero on failure:

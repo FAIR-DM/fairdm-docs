@@ -16,6 +16,7 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
+import yaml
 from typer.testing import CliRunner
 
 # Add parent directory to path for imports
@@ -1621,3 +1622,180 @@ class TestSettings:
         assert config.port == 9000
         assert config.source_dir == Path("docs")
         assert config.build_dir == Path("docs/_build/html")
+
+
+# Publishing a built site to GitHub Pages from a project's CI: failing on a
+# warning, naming the directory the site was written to, and the action this
+# package ships at its root, which runs the build and publishes that directory.
+
+ACTION = Path(__file__).parent.parent / "action.yml"
+
+
+def page_with_a_broken_reference(docs: Path) -> None:
+    (docs / "index.rst").write_text("Portal\n======\n\nSee :doc:`missing`.\n")
+
+
+def clean_page(docs: Path) -> None:
+    (docs / "index.rst").write_text("Portal\n======\n\nNothing to warn about.\n")
+
+
+class TestFailOnWarning:
+    def test_a_warning_fails_the_build_when_asked(
+        self, documented_portal, run_fairdm_docs
+    ):
+        portal_dir = documented_portal("warns", "0.1.0", page_with_a_broken_reference)
+
+        exit_code, stdout, stderr = run_fairdm_docs(
+            portal_dir, ["build", "--fail-on-warning"]
+        )
+
+        assert exit_code != 0
+        assert "missing" in stdout + stderr
+
+    def test_a_warning_does_not_fail_the_build_by_default(
+        self, documented_portal, run_fairdm_docs
+    ):
+        portal_dir = documented_portal("warns", "0.1.0", page_with_a_broken_reference)
+
+        exit_code, stdout, stderr = run_fairdm_docs(portal_dir, ["build"])
+
+        assert exit_code == 0
+
+    def test_a_source_with_no_warnings_builds_when_asked(
+        self, documented_portal, run_fairdm_docs
+    ):
+        portal_dir = documented_portal("clean", "0.1.0", clean_page)
+        # A declaration missing its description or authors is itself warned about.
+        (portal_dir / "pyproject.toml").write_text(
+            '[project]\nname = "clean"\nversion = "0.1.0"\n'
+            'description = "A portal."\n'
+            'authors = [{ name = "A. Person" }]\n'
+        )
+
+        exit_code, stdout, stderr = run_fairdm_docs(
+            portal_dir, ["build", "--fail-on-warning"]
+        )
+
+        assert exit_code == 0, stdout + stderr
+        assert (portal_dir / "docs" / "_build" / "html" / "index.html").exists()
+
+
+class TestSiteDirectoryOutput:
+    def test_names_the_default_build_directory_in_the_ci_outputs(
+        self, documented_portal, run_fairdm_docs, tmp_path_factory, monkeypatch
+    ):
+        portal_dir = documented_portal("default-dir", "0.1.0", clean_page)
+        outputs = tmp_path_factory.mktemp("ci") / "outputs"
+        outputs.write_text("earlier=kept\n")
+        monkeypatch.setenv("GITHUB_OUTPUT", str(outputs))
+
+        exit_code, stdout, stderr = run_fairdm_docs(portal_dir, ["build"])
+
+        assert exit_code == 0
+        site_dir = (portal_dir / "docs" / "_build" / "html").resolve()
+        assert outputs.read_text().splitlines() == [
+            "earlier=kept",
+            f"site-dir={site_dir}",
+        ]
+
+    def test_names_a_configured_build_directory_in_the_ci_outputs(
+        self, documented_portal, run_fairdm_docs, tmp_path_factory, monkeypatch
+    ):
+        portal_dir = documented_portal("custom-dir", "0.1.0", clean_page)
+        (portal_dir / "pyproject.toml").write_text(
+            '[project]\nname = "custom-dir"\nversion = "0.1.0"\n\n'
+            '[tool.fairdm.docs]\nbuild_dir = "site/html"\n'
+        )
+        outputs = tmp_path_factory.mktemp("ci") / "outputs"
+        monkeypatch.setenv("GITHUB_OUTPUT", str(outputs))
+
+        exit_code, stdout, stderr = run_fairdm_docs(portal_dir, ["build"])
+
+        assert exit_code == 0
+        site_dir = (portal_dir / "site" / "html").resolve()
+        assert (site_dir / "index.html").exists()
+        assert outputs.read_text() == f"site-dir={site_dir}\n"
+
+    def test_writes_no_output_when_the_build_fails(
+        self, documented_portal, run_fairdm_docs, tmp_path_factory, monkeypatch
+    ):
+        portal_dir = documented_portal("fails", "0.1.0", page_with_a_broken_reference)
+        outputs = tmp_path_factory.mktemp("ci") / "outputs"
+        outputs.write_text("")
+        monkeypatch.setenv("GITHUB_OUTPUT", str(outputs))
+
+        exit_code, stdout, stderr = run_fairdm_docs(
+            portal_dir, ["build", "--fail-on-warning"]
+        )
+
+        assert exit_code != 0
+        assert outputs.read_text() == ""
+
+    def test_writes_nothing_outside_ci(
+        self, documented_portal, run_fairdm_docs, monkeypatch
+    ):
+        portal_dir = documented_portal("local", "0.1.0", clean_page)
+        monkeypatch.delenv("GITHUB_OUTPUT", raising=False)
+        before = sorted(p.name for p in portal_dir.iterdir())
+
+        exit_code, stdout, stderr = run_fairdm_docs(portal_dir, ["build"])
+
+        assert exit_code == 0
+        assert sorted(p.name for p in portal_dir.iterdir()) == before
+
+
+class TestPagesAction:
+    def action(self) -> dict:
+        return yaml.safe_load(ACTION.read_text())
+
+    def steps_by_id(self) -> dict:
+        return {
+            step["id"]: step for step in self.action()["runs"]["steps"] if "id" in step
+        }
+
+    def test_is_a_composite_action_shipped_at_the_package_root(self):
+        assert self.action()["runs"]["using"] == "composite"
+
+    def test_fails_on_warnings_unless_told_otherwise(self):
+        inputs = self.action()["inputs"]
+        build = self.steps_by_id()["build"]
+
+        assert inputs["fail-on-warning"]["default"] == "true"
+        assert build["env"]["FAIL_ON_WARNING"] == "${{ inputs.fail-on-warning }}"
+        assert '"$FAIL_ON_WARNING" = "true"' in build["run"]
+        assert "--fail-on-warning" in build["run"]
+
+    def test_runs_the_build_in_the_project_directory_and_environment(self):
+        inputs = self.action()["inputs"]
+        build = self.steps_by_id()["build"]
+
+        assert inputs["working-directory"]["default"] == "."
+        assert build["working-directory"] == "${{ inputs.working-directory }}"
+        assert inputs["command-prefix"]["default"] == "uv run"
+        assert build["env"]["COMMAND_PREFIX"] == "${{ inputs.command-prefix }}"
+        assert "$COMMAND_PREFIX fairdm-docs build" in build["run"]
+
+    def test_interpolates_no_input_into_the_script(self):
+        # An input written straight into `run` becomes shell code; read through env.
+        assert "${{" not in self.steps_by_id()["build"]["run"]
+
+    def test_publishes_the_directory_the_build_named(self):
+        upload = self.steps_by_id()["upload"]
+
+        assert upload["uses"].startswith("actions/upload-pages-artifact@")
+        assert upload["with"]["path"] == "${{ steps.build.outputs.site-dir }}"
+
+    def test_deploys_only_when_publishing(self):
+        steps = self.steps_by_id()
+        inputs = self.action()["inputs"]
+
+        assert inputs["publish"]["default"] == "true"
+        assert steps["deploy"]["uses"].startswith("actions/deploy-pages@")
+        for step_id in ("configure", "upload", "deploy"):
+            assert steps[step_id]["if"] == "inputs.publish == 'true'"
+
+    def test_reports_the_published_address_and_the_site_directory(self):
+        outputs = self.action()["outputs"]
+
+        assert outputs["page-url"]["value"] == "${{ steps.deploy.outputs.page_url }}"
+        assert outputs["site-dir"]["value"] == "${{ steps.build.outputs.site-dir }}"

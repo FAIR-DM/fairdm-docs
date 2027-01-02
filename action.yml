@@ -1,0 +1,71 @@
+name: Publish documentation to GitHub Pages
+description: >-
+  Build a project's documentation with fairdm-docs and publish the rendered site to
+  GitHub Pages.
+author: FAIR-DM
+
+# The job that uses this action checks the project out and installs its
+# environment, fairdm-docs included, before calling it. To publish, the job also
+# needs `pages: write` and `id-token: write` permissions and the `github-pages`
+# environment. The README's "Publishing to GitHub Pages" section has a complete
+# workflow.
+
+inputs:
+  working-directory:
+    description: Directory holding the project's pyproject.toml.
+    default: "."
+  command-prefix:
+    description: >-
+      What runs a command inside the project's environment, such as "uv run" or
+      "poetry run". Empty when fairdm-docs is on the PATH.
+    default: "uv run"
+  fail-on-warning:
+    description: Fail the build, and publish nothing, when Sphinx reports any warning.
+    default: "true"
+  publish:
+    description: >-
+      Publish the built site. "false" only builds it, for checking a pull request.
+    default: "true"
+
+outputs:
+  site-dir:
+    description: Absolute path of the directory the rendered site was written to.
+    value: ${{ steps.build.outputs.site-dir }}
+  page-url:
+    description: Address of the published site. Empty when nothing was published.
+    value: ${{ steps.deploy.outputs.page_url }}
+
+runs:
+  using: composite
+  steps:
+    - name: Build the documentation
+      id: build
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        COMMAND_PREFIX: ${{ inputs.command-prefix }}
+        FAIL_ON_WARNING: ${{ inputs.fail-on-warning }}
+      run: |
+        flags=()
+        if [ "$FAIL_ON_WARNING" = "true" ]; then
+          flags+=(--fail-on-warning)
+        fi
+        # The prefix is split into words on purpose: "uv run" is two.
+        $COMMAND_PREFIX fairdm-docs build "${flags[@]}"
+
+    - name: Configure GitHub Pages
+      id: configure
+      if: inputs.publish == 'true'
+      uses: actions/configure-pages@v6
+
+    - name: Upload the rendered site
+      id: upload
+      if: inputs.publish == 'true'
+      uses: actions/upload-pages-artifact@v5
+      with:
+        path: ${{ steps.build.outputs.site-dir }}
+
+    - name: Deploy to GitHub Pages
+      id: deploy
+      if: inputs.publish == 'true'
+      uses: actions/deploy-pages@v5
