@@ -33,10 +33,7 @@ Sphinx configuration and build tooling for FairDM research data portals.
 
 Early. The version is `0.0.1` and the package is working towards a `0.1.0` milestone.
 
-Parts of this README describe intent rather than current behaviour — Django model documentation
-in particular is not wired up in the shipped configuration, so the `autodoc-model` directive is
-not registered by a normal build. Where the README and the code disagree, the code is the fact.
-Open an issue when you hit one.
+Where the README and the code disagree, the code is the fact. Open an issue when you hit one.
 
 ## Scope & philosophy
 
@@ -146,6 +143,7 @@ build_dir = "docs/_build/html"   # Output directory (default: "docs/_build/html"
 port = 5000                      # Live server port (default: 5000)
 verbosity = "full"               # Options: "full", "quiet", "errors-only"
 django = false                   # Enable Django integration (default: false)
+django_settings = "config.settings"  # Django settings module; required when django is true
 title = "My Research Portal"     # Name the site shows (default: the project name)
 theme = "daisyui"                # Any installed Sphinx theme (default: daisyui)
 
@@ -312,24 +310,37 @@ To use custom branding, simply place your logo and icon files in `docs/_static/b
 
 ### Django Model Documentation
 
-For FairDM portals, use the `autodoc-model` directive to document models:
+With `django = true` and `django_settings` naming the portal's settings module, a FairDM portal
+gets a page for every sample and measurement type in its registry. The pages are listed under
+**Data model** in the site's navigation, with nothing to add to your own pages. Each one gives
+the type's description, keywords, authority and citation from its registry entry, a table of
+the fields it declares (name, type, whether a value is required, help text, units, choices and
+default), and a table of its relationships. Fields a type inherits are described on the page of
+the model it inherits them from, which the page names.
+
+The pages are written into `docs/data-model/` while the site builds and removed afterwards. If
+your source already has a `data-model` folder of its own, it is left alone and no pages are
+generated.
+
+To describe one model on a page you write yourself, use the `autodoc-model` directive with the
+model's app label and class name:
 
 ```markdown
-# My Sample Types
+# Rock samples
 
-```{autodoc-model} myapp.MySample
+```{autodoc-model} rocks.RockSample
+```
 ```
 
-```
+The directive works for any installed Django model. A name that matches no installed model is
+reported as a warning in the build's output.
 
-This generates complete documentation including:
-- Model metadata (verbose name, description, keywords)
-- Field listings with types, help text, and validators
-- Relationships and constraints
-- Custom methods
-- Automatically ordered based on model configuration
-
-The extension uses Jinja2 templates located in `fairdm_docs/_templates/model.md.jinja` and auto-generates documentation files for all registered models in the `data_models/` directory during the build process.
+The extension lives in `fairdm_docs.extensions.autodoc_models`. `ModelDocumentation` builds the
+description of one model as document nodes, so it reads the same in a Markdown or a
+reStructuredText page. `GeneratedModelPages` writes the data model pages at the start of a build,
+adds their index to the root page's contents and removes them when the build finishes. Both read
+the registry through `fairdm_registry()`, which returns `None` when FairDM is not installed, and
+the directive then describes models without registry metadata.
 
 ## Customization
 
@@ -584,6 +595,7 @@ build_dir = "docs/_build/html"   # Output directory (default: "docs/_build/html"
 port = 5000                      # Port for live server (default: 5000)
 verbosity = "full"               # Output verbosity: "full", "quiet", or "errors-only"
 django = false                   # Enable Django integration (default: false)
+django_settings = "config.settings"  # Django settings module; required when django is true
 title = "My Research Portal"     # Name the site shows (default: the project name)
 theme = "daisyui"                # Any installed Sphinx theme (default: daisyui)
 
@@ -595,18 +607,25 @@ A key the table does not accept is reported as a warning when the site builds.
 
 ### Django Integration
 
-By default, Django is **disabled** to allow documentation builds without Django installed. Enable it when documenting Django models:
+By default, Django is **disabled** to allow documentation builds without Django installed. Enable it when documenting Django models, and name the settings module the build loads:
 
 ```toml
 [tool.fairdm.docs]
-django = true  # Enables Django model auto-documentation extensions
+django = true
+django_settings = "config.settings"
 ```
 
 When `django = true`:
 
-- Django is imported and configured automatically
-- the `autodoc-model` directive becomes available for documenting Django models
-- Requires Django to be installed: `uv add Django`
+- Django is set up with the settings module `django_settings` names, imported from the
+  directory holding `pyproject.toml`. It is used over any `DJANGO_SETTINGS_MODULE` already set.
+- Model documentation is switched on: the generated data model pages and the `autodoc-model`
+  directive.
+- Django must be installed, as it is in any portal.
+
+A build stops with a message saying which is wrong when `django = true` names no settings
+module, when `django_settings` is set without `django = true`, when Django is not installed and
+when the named settings module cannot be imported.
 
 When `django = false` (default):
 
@@ -655,6 +674,7 @@ verbosity = "quiet"
 ```toml
 [tool.fairdm.docs]
 django = true
+django_settings = "config.settings"
 source_dir = "documentation"
 ```
 
@@ -729,7 +749,7 @@ PEP 621 is the Python packaging standard for project metadata. This migration:
 
 ### Common Issues
 
-#### "No module named 'django'"
+#### "django is true in [tool.fairdm.docs] but Django is not installed"
 
 **Cause**: Django integration is enabled but Django is not installed.
 

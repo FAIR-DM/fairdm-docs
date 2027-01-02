@@ -227,6 +227,7 @@ name = "test"
 
 [tool.fairdm.docs]
 django = true
+django_settings = "config.settings"
         """)
 
         docs_dir = tmp_path / "docs"
@@ -236,8 +237,9 @@ django = true
 
         config = load_config()
 
-        # Django should be enabled
+        # Django should be enabled, with the settings module the portal names
         assert config.django is True
+        assert config.django_settings == "config.settings"
 
     def test_load_config_django_disabled_by_default(self, tmp_path, monkeypatch):
         pyproject = tmp_path / "pyproject.toml"
@@ -324,6 +326,27 @@ class TestConfigurationValidation:
             validate_config(config)
 
         assert "invalid" in str(exc_info.value)
+
+    def test_django_without_a_settings_module_names_the_setting_to_add(self, tmp_path):
+        config = BuildConfiguration(source_dir=tmp_path, django=True)
+
+        with pytest.raises(ConfigError) as exc_info:
+            validate_config(config)
+
+        assert "no Django settings module is named" in str(exc_info.value)
+        assert 'django_settings = "config.settings"' in str(exc_info.value)
+
+    def test_a_settings_module_without_django_says_django_is_not_true(self, tmp_path):
+        config = BuildConfiguration(
+            source_dir=tmp_path, django_settings="config.settings"
+        )
+
+        with pytest.raises(ConfigError) as exc_info:
+            validate_config(config)
+
+        assert "django_settings names 'config.settings', but django is not true" in str(
+            exc_info.value
+        )
 
     def test_validate_all_verbosity_options(self, tmp_path):
         docs_dir = tmp_path / "docs"

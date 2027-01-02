@@ -1,8 +1,8 @@
 """The Sphinx configuration a portal's documentation is built with."""
 
+import importlib
 import os
 import sys
-import warnings
 from dataclasses import fields
 from pathlib import Path
 from typing import Any
@@ -18,18 +18,54 @@ sys.path.insert(0, os.path.abspath("../"))
 parent = os.path.dirname(os.getcwd())
 sys.path.append(parent)
 
-if os.environ.get("FAIRDM_DOCS_DJANGO", "false").lower() == "true":
+DJANGO_ENABLED = os.environ.get("FAIRDM_DOCS_DJANGO", "false").lower() == "true"
+
+
+def setup_django() -> None:
+    """Set Django up with the settings module the portal names.
+
+    The module comes from `django_settings` in `[tool.fairdm.docs]`, which the
+    command passes on as FAIRDM_DOCS_DJANGO_SETTINGS. It is used as named, over any
+    DJANGO_SETTINGS_MODULE already in the environment, because the portal decides
+    which settings its documentation is built with (ADR 0003).
+
+    Raises:
+        SphinxConfigError: No module is named, Django is not installed, or the named
+            module cannot be imported. Each says which.
+    """
+    settings_module = os.environ.get("FAIRDM_DOCS_DJANGO_SETTINGS", "")
+    if not settings_module:
+        raise SphinxConfigError(
+            "django is true but no Django settings module is named. "
+            'Add django_settings = "your.settings" to [tool.fairdm.docs].'
+        )
+
     try:
         import django
+    except ImportError as exc:
+        raise SphinxConfigError(
+            "django is true in [tool.fairdm.docs] but Django is not installed. "
+            "Install the portal's dependencies, or set django = false."
+        ) from exc
 
-        os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
-        django.setup()
-    except ImportError:
-        warnings.warn(
-            "Django integration enabled but Django is not installed. "
-            "Install Django or set django=false in [tool.fairdm.docs]",
-            stacklevel=2,
-        )
+    project_dir = os.environ.get("FAIRDM_DOCS_PROJECT_DIR")
+    if project_dir and project_dir not in sys.path:
+        sys.path.insert(0, project_dir)
+
+    os.environ["DJANGO_SETTINGS_MODULE"] = settings_module
+    try:
+        importlib.import_module(settings_module)
+    except Exception as exc:
+        raise SphinxConfigError(
+            f"The Django settings module '{settings_module}' named by django_settings "
+            f"could not be imported: {exc}"
+        ) from exc
+
+    django.setup()
+
+
+if DJANGO_ENABLED:
+    setup_django()
 
 
 def resolve_docs_source_dir() -> Path:
@@ -280,7 +316,9 @@ extensions = [
     "sphinx_design",
 ]
 
-# The model-documentation extension is not registered yet (#31).
+# Model documentation needs Django set up, so it is loaded only when it is.
+if DJANGO_ENABLED:
+    extensions.append("fairdm_docs.extensions.autodoc_models")
 
 master_doc = "index"
 

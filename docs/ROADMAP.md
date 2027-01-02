@@ -73,19 +73,11 @@ Serves G1. Out of scope: what a portal's pages say, which stays the portal's bus
 
 ### R6 — The data model is documented from the registry
 
-*feature · advances G2*
+*delivered in [#31](https://github.com/FAIR-DM/fairdm-docs/issues/31) · advances G2*
 
-A portal registers its sample and measurement types with the framework, which makes the shape of its data a fact the framework already holds. Documenting that shape a second time by hand is the duplication this goal exists to remove, and today none of it happens: the code that would generate model pages is not loaded by any build, and where it does read the registry it expects a different shape from the one the registry returns, so it could not run if it were loaded. One portal has already worked around the absence by generating a diagram with separate tooling. This is the largest untouched Essential goal and the one that most distinguishes this package from a general-purpose documentation setup.
+A portal registers its sample and measurement types with the framework, which makes the shape of its data a fact the framework already holds. A build with Django switched on now generates a page for every registered type, describing its fields, relationships and registry metadata, and the site's navigation reaches them with nothing for the developer to wire in. A developer can place one model's documentation on a page of their own with the `autodoc-model` directive. The Django settings a build reads are the ones the portal names in `django_settings`, and a module that cannot be imported is reported by name instead of as Django being missing. FairDM's registry needed no change.
 
-**Deliverables:**
-
-- A portal's registered sample and measurement types are rendered as documentation pages describing their fields, relationships and metadata.
-- The pages are reachable from the site's navigation without the developer wiring them in.
-- A developer can place a single model's documentation on a page of their own writing.
-- The Django settings a build reads are nominated by the portal rather than assumed, and a failure to load them says so plainly instead of reporting Django as missing.
-- Tests that build a portal with registered models and assert the generated pages describe them.
-
-Serves G2. Out of scope: changes to the framework's registry itself, which belong to that project — this item may need one, and the need should be raised there rather than worked around here.
+Serves G2. Out of scope: changes to the framework's registry itself, which belong to that project.
 
 ### R7 — The site is published from the portal's own continuous integration
 

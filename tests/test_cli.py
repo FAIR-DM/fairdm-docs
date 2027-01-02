@@ -32,7 +32,11 @@ runner = CliRunner(env={"FORCE_COLOR": None, "NO_COLOR": "1", "TERM": "dumb"})
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
 
-BUILD_SETTINGS = ("FAIRDM_DOCS_DJANGO", "FAIRDM_DOCS_PROJECT_DIR")
+BUILD_SETTINGS = (
+    "FAIRDM_DOCS_DJANGO",
+    "FAIRDM_DOCS_DJANGO_SETTINGS",
+    "FAIRDM_DOCS_PROJECT_DIR",
+)
 
 
 class _TerminatingRedirectHandler(BaseHTTPRequestHandler):
@@ -382,6 +386,7 @@ name = "test"
 
 [tool.fairdm.docs]
 django = true
+django_settings = "config.settings"
         """)
 
         docs_dir = tmp_path / "docs"
@@ -408,7 +413,9 @@ class TestBuildSettingsLifetime:
         with patch("sphinx.cmd.build.main", return_value=0):
             runner.invoke(app, ["build"])
 
-        assert [os.environ.get(name) for name in BUILD_SETTINGS] == [None, None]
+        assert [os.environ.get(name) for name in BUILD_SETTINGS] == [None] * len(
+            BUILD_SETTINGS
+        )
 
     def test_check_leaves_the_environment_as_it_found_it(self, tmp_path, monkeypatch):
         for name in BUILD_SETTINGS:
@@ -419,7 +426,9 @@ class TestBuildSettingsLifetime:
         with patch("sphinx.cmd.build.main", return_value=0):
             runner.invoke(app, ["check"])
 
-        assert [os.environ.get(name) for name in BUILD_SETTINGS] == [None, None]
+        assert [os.environ.get(name) for name in BUILD_SETTINGS] == [None] * len(
+            BUILD_SETTINGS
+        )
 
     def test_a_value_set_by_the_caller_survives_the_build(self, tmp_path, monkeypatch):
         monkeypatch.setenv("FAIRDM_DOCS_PROJECT_DIR", "/somewhere/the/caller/chose")
@@ -1544,12 +1553,12 @@ class TestSettings:
         (portal_dir / "pyproject.toml").write_text(
             '[project]\nname = "django-setting"\nversion = "0.1.0"\n\n'
             "[tool.fairdm.docs]\ndjango = true\n"
+            'django_settings = "portal_django_settings"\n'
         )
         (portal_dir / "portal_django_settings.py").write_text(
             "SECRET_KEY = 'not-a-secret'\nINSTALLED_APPS = []\n"
         )
         monkeypatch.syspath_prepend(str(portal_dir))
-        monkeypatch.setenv("DJANGO_SETTINGS_MODULE", "portal_django_settings")
 
         import django
         from django.apps import apps as django_apps
